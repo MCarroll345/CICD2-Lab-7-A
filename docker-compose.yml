@@ -1,0 +1,7 @@
+services:
+  order_service:
+    env_file:
+      - .env
+  payment_service:
+    env_file:
+      - .env
