@@ -1,17 +1,32 @@
-from fastapi import FastAPI, Depends, HTTPException, status
-from sqlalchemy.orm import Session
-from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
+from fastapi import FastAPI
+import aio_pika
+import os
+import json
 
-from app.database import engine, SessionLocal
+app = FastAPI()
+# Loaded from .env.rabbit (in Codespaces) or from container env (in Docker)
+RABBIT_URL = os.getenv("RABBIT_URL")
 
-app = FastAPI(title="Service A - Greeting API")
+@app.post("/order")
+async def publish_order(order: dict):
+    """
+    Receives an order as JSON and publishes it to a RabbitMQ queue.
+    """
+    # Connect to RabbitMQ
+    connection = await aio_pika.connect_robust(RABBIT_URL)
+    channel = await connection.channel()
 
-@app.get("/health")
-def health():
-    return {"status": "ok"}
+    # Convert the order dict to bytes
+    message = aio_pika.Message(body=json.dumps(order).encode())
 
-@app.get("/api/greet/{name}")
-def greet(name: str):
-    return {"message": f"Hello, {name} from Service A!"}
+    # Publish to the default exchange with routing_key = queue name
+    await channel.default_exchange.publish(
+        message,
+        routing_key="orders_queue"
+    )
+    # Close the connection after publishing
+    await connection.close()
+    
+    return {"status": "Message sent", "order": order}
+
 
